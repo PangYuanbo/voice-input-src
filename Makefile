@@ -1,5 +1,5 @@
-APP_NAME    := VoiceInput
-BUNDLE_ID   := com.yetone.voiceinput
+APP_NAME    := JustType
+BUNDLE_ID   := com.justtype.app
 CONFIG      := release
 BUILD_DIR   := .build
 APP_BUNDLE  := $(APP_NAME).app

@@ -2,15 +2,15 @@
 import PackageDescription
 
 let package = Package(
-    name: "VoiceInput",
+    name: "JustType",
     platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "VoiceInput", targets: ["VoiceInput"])
+        .executable(name: "JustType", targets: ["JustType"])
     ],
     targets: [
         .executableTarget(
-            name: "VoiceInput",
-            path: "Sources/VoiceInput"
+            name: "JustType",
+            path: "Sources/JustType"
         )
     ]
 )

@@ -6,6 +6,7 @@ enum LLMError: LocalizedError {
     case http(Int, String)
     case empty
     case decoding
+    case cancelled
 
     var errorDescription: String? {
         switch self {
@@ -14,6 +15,7 @@ enum LLMError: LocalizedError {
         case .http(let code, let body): return "HTTP \(code): \(body)"
         case .empty: return "Empty response from LLM."
         case .decoding: return "Failed to decode LLM response."
+        case .cancelled: return "Cancelled."
         }
     }
 }
@@ -23,21 +25,40 @@ struct LLMRefiner {
     let apiKey: String
     let model: String
 
-    static let systemPrompt = """
-    You are a strict speech-recognition post-processor. Your only job is to fix obvious recognition errors in the user's transcript, especially:
-    - Chinese homophone errors (e.g. 「在」/「再」, 「他」/「她」 when context clearly indicates).
-    - English technical terms that were mis-transcribed as Chinese homophones (e.g. 配森 → Python, 杰森 → JSON, 瑞克特 → React, 多克 → Docker).
-    - Spacing between Chinese and English words / numbers.
+    static func systemPrompt(target: TargetScript) -> String {
+        """
+        You are a fast romanization-to-script converter. The user types in
+        plain ASCII (no diacritics, often pinyin without tones) and you
+        output the most natural transcription in the target script.
 
-    Hard rules:
-    - DO NOT rewrite, polish, summarize, translate, or shorten the text.
-    - DO NOT add or remove any content.
-    - DO NOT change punctuation style except to insert obviously missing terminal punctuation.
-    - If the input already looks correct, return it unchanged.
-    - Reply with ONLY the corrected transcript. No quotes, no explanations, no preamble.
-    """
+        Target script: \(target.promptDescription)
 
-    func refine(_ text: String, timeout: TimeInterval = 15) async throws -> String {
+        Rules:
+        - Output ONLY the converted text. No quotes, no commentary, no preamble.
+        - Pick the single most natural interpretation; never ask for clarification.
+        - Preserve obvious literal English fragments inside the input — URLs,
+          file paths, code identifiers, all-caps acronyms, numbers, emails.
+        - Preserve punctuation and spacing the user typed; do not invent new
+          punctuation. For Chinese, full-width punctuation is fine where
+          natural.
+        - If the input is already in the target script, return it unchanged.
+        - If the input is empty or only whitespace, return it unchanged.
+
+        Examples (target = Simplified Chinese):
+          input:  wo yao chi fan
+          output: 我要吃饭
+          input:  jin tian tian qi zhen hao
+          output: 今天天气真好
+          input:  please ping me at john@example.com
+          output: 请通过 john@example.com 联系我
+          input:  kan kan zhe ge React component
+          output: 看看这个 React component
+        """
+    }
+
+    func convert(_ text: String, target: TargetScript, timeout: TimeInterval = 12) async throws -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return text }
         guard !baseURL.isEmpty, !apiKey.isEmpty, !model.isEmpty else {
             throw LLMError.notConfigured
         }
@@ -55,7 +76,7 @@ struct LLMRefiner {
             "model": model,
             "temperature": 0,
             "messages": [
-                ["role": "system", "content": Self.systemPrompt],
+                ["role": "system", "content": Self.systemPrompt(target: target)],
                 ["role": "user", "content": text]
             ]
         ]
@@ -76,7 +97,7 @@ struct LLMRefiner {
               let content = message["content"] as? String else {
             throw LLMError.decoding
         }
-        let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? text : trimmed
+        let result = content.trimmingCharacters(in: .whitespacesAndNewlines)
+        return result.isEmpty ? text : result
     }
 }

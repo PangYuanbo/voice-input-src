@@ -104,13 +104,14 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             apiKey: apiKeyField.stringValue,
             model: modelField.stringValue.trimmingCharacters(in: .whitespaces)
         )
+        let target = Preferences.shared.target
         statusLabel.textColor = .secondaryLabelColor
         statusLabel.stringValue = "Testing…"
         Task { @MainActor in
             do {
-                let out = try await refiner.refine("配森是一种编程语言。", timeout: 12)
+                let out = try await refiner.convert("wo yao chi fan", target: target, timeout: 12)
                 statusLabel.textColor = .systemGreen
-                statusLabel.stringValue = "OK: \(out)"
+                statusLabel.stringValue = "OK: wo yao chi fan → \(out)"
             } catch {
                 statusLabel.textColor = .systemRed
                 statusLabel.stringValue = "Failed: \(error.localizedDescription)"
